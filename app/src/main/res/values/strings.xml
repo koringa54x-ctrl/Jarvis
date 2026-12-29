@@ -1,0 +1,140 @@
+<resources>
+    <string name="app_name">JARVIS AI</string>
+    <string name="assistant_default_name">F.A.B.R.I.C.I.O.</string>
+    <string name="default_user_name">Senhor</string>
+
+    <!-- Navigation -->
+    <string name="nav_core">Núcleo</string>
+    <string name="nav_history">Histórico</string>
+    <string name="nav_reminders">Lembretes</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Status indicators -->
+    <string name="status_online">SISTEMA ONLINE</string>
+    <string name="status_listening">OUVINDO...</string>
+    <string name="status_thinking">PENSANDO...</string>
+    <string name="status_speaking">RESPONDENDO...</string>
+    <string name="status_offline">SEM CONEXÃO</string>
+    <string name="status_error">ERRO DE SISTEMA</string>
+    <string name="status_mic_muted">MICROFONE DESATIVADO</string>
+
+    <!-- Gemini connection badge -->
+    <string name="gemini_connected">Gemini Online</string>
+    <string name="gemini_connecting">Conectando...</string>
+    <string name="gemini_offline">Gemini Offline</string>
+    <string name="gemini_error">Falha na IA</string>
+
+    <!-- Greetings -->
+    <string name="greeting_morning">Bom dia, %1$s</string>
+    <string name="greeting_afternoon">Boa tarde, %1$s</string>
+    <string name="greeting_evening">Boa noite, %1$s</string>
+    <string name="greeting_subtitle">Todos os sistemas operacionais aguardam seu comando.</string>
+
+    <!-- Core Controls -->
+    <string name="mic_start_desc">Ativar microfone para falar</string>
+    <string name="mic_stop_desc">Parar de ouvir</string>
+    <string name="mic_toggle_on">Microfone ativo</string>
+    <string name="mic_toggle_off">Microfone mudo</string>
+    <string name="stop_speaking">Parar fala</string>
+    <string name="stop_speaking_desc">Interromper resposta falada</string>
+    <string name="send_message_desc">Enviar mensagem</string>
+    <string name="settings_desc">Abrir configurações</string>
+    <string name="back_desc">Voltar</string>
+    <string name="input_placeholder">Digite um comando ou pergunte algo...</string>
+    <string name="listening_hint">Fale em português brasileiro...</string>
+    <string name="latest_response_label">ÚLTIMA RESPOSTA</string>
+    <string name="transcript_label">TRANSCRIÇÃO AO VIVO</string>
+    <string name="quick_commands_label">COMANDOS RÁPIDOS</string>
+
+    <!-- Quick chips -->
+    <string name="chip_time">Que horas são?</string>
+    <string name="chip_youtube">Abrir YouTube</string>
+    <string name="chip_reminder">Criar lembrete</string>
+    <string name="chip_search">Pesquisar notícias</string>
+
+    <!-- Mic Consent & Permission -->
+    <string name="mic_consent_title">Permissão de Microfone</string>
+    <string name="mic_consent_body">O áudio é captado apenas quando você toca no botão do microfone e usado exclusivamente para converter sua fala em texto via Android SpeechRecognizer. Nada é gravado ou transmitido em segundo plano.</string>
+    <string name="mic_consent_allow">Ativar microfone</string>
+    <string name="mic_consent_cancel">Agora não</string>
+    <string name="mic_denied_message">Permissão de microfone negada. Você ainda pode digitar suas mensagens normalmente ou liberar o acesso nas configurações do Android.</string>
+    <string name="mic_unavailable_message">O reconhecimento de voz não está disponível neste dispositivo. Verifique se o app do Google está atualizado.</string>
+
+    <!-- Action Confirmation Dialog -->
+    <string name="confirm_action_title">Confirmar ação autorizada</string>
+    <string name="confirm_action_allow">Executar</string>
+    <string name="confirm_action_cancel">Cancelar</string>
+
+    <!-- History Screen -->
+    <string name="history_title">Histórico</string>
+    <string name="history_subtitle">Registros locais da conversa</string>
+    <string name="history_search_hint">Buscar nas conversas...</string>
+    <string name="history_empty_title">Nenhuma conversa registrada</string>
+    <string name="history_empty_body">Fale com o núcleo ou envie uma mensagem para iniciar seu histórico local.</string>
+    <string name="history_clear_action">Limpar histórico</string>
+    <string name="history_clear_title">Apagar todo o histórico?</string>
+    <string name="history_clear_body">Essa ação remove permanentemente todas as mensagens salvas localmente neste dispositivo.</string>
+    <string name="history_copy_desc">Copiar mensagem</string>
+    <string name="history_speak_desc">Ouvir mensagem</string>
+    <string name="history_copied_toast">Texto copiado</string>
+
+    <!-- Reminders Screen -->
+    <string name="reminders_title">Lembretes</string>
+    <string name="reminders_subtitle">Agenda local armazenada no dispositivo</string>
+    <string name="reminders_add_button">Novo lembrete</string>
+    <string name="reminders_empty_title">Nenhum lembrete ativo</string>
+    <string name="reminders_empty_body">Diga “criar lembrete beber água em 30 minutos” ou toque no botão + para adicionar.</string>
+    <string name="reminders_dialog_title">Novo lembrete local</string>
+    <string name="reminders_field_title">O que lembrar</string>
+    <string name="reminders_field_note">Detalhes (opcional)</string>
+    <string name="reminders_save">Salvar</string>
+    <string name="reminders_alarm_desc">Definir alarme no relógio</string>
+    <string name="reminders_delete_desc">Excluir lembrete</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Configurações</string>
+    <string name="settings_section_identity">Identidade e Fuso Horário</string>
+    <string name="settings_user_name">Como devo chamá-lo?</string>
+    <string name="settings_assistant_name">Nome do assistente</string>
+    <string name="settings_timezone_label">Fuso horário do relógio</string>
+    <string name="settings_save_identity">Aplicar identidade</string>
+
+    <string name="settings_section_voice">Voz e Áudio (PT-BR)</string>
+    <string name="settings_auto_speak">Responder automaticamente por voz</string>
+    <string name="settings_auto_speak_desc">Lê em voz alta as respostas do assistente</string>
+    <string name="settings_speech_rate">Velocidade da fala</string>
+    <string name="settings_speech_pitch">Tom da voz</string>
+    <string name="settings_speech_volume">Volume das respostas</string>
+    <string name="settings_voice_select">Voz em português brasileiro</string>
+    <string name="settings_voice_auto">Automática (masculina natural)</string>
+    <string name="settings_voice_male_preset">Perfil masculino grave</string>
+    <string name="settings_voice_download">Baixar vozes no Android</string>
+    <string name="settings_voice_hint_none">Nenhuma voz masculina foi detectada neste aparelho. Use o perfil grave abaixo ou toque em “Baixar vozes no Android”.</string>
+    <string name="settings_voice_test">Testar voz agora</string>
+    <string name="settings_voice_sample">Olá, %1$s. Todos os sistemas de F.A.B.R.I.C.I.O. estão calibrados e prontos para auxiliar.</string>
+
+    <string name="settings_section_security">Segurança e Permissões</string>
+    <string name="settings_confirm_actions">Confirmar antes de abrir aplicativos</string>
+    <string name="settings_confirm_actions_desc">Pede autorização explícita antes de iniciar YouTube, navegador ou apps externos</string>
+    <string name="settings_security_note">Pagamentos, envio automático de mensagens, exclusão de arquivos e comandos de terminal são bloqueados por segurança. A conexão Gemini usa Firebase AI Logic sem chaves de API no APK.</string>
+    <string name="settings_mic_status_granted">Microfone: autorizado</string>
+    <string name="settings_mic_status_denied">Microfone: não autorizado</string>
+
+    <string name="settings_section_automation">Modo Sentinela (“Olá Fabrício”)</string>
+    <string name="settings_wake_word_title">Escutar “Olá Fabrício” em segundo plano</string>
+    <string name="settings_wake_word_desc">Mantém um serviço visível com notificação permanente ouvindo “Olá Fabrício” ou “Oi Jarvis”. Quando detectado, avisa na hora e executa o comando falado logo após o nome. Nota: em Androids modernos, um app comum precisa dessa notificação ativa (ou integração como Assistente Padrão / SDK offline Porcupine ou Vosk) para acordar com baixo consumo.</string>
+    <string name="settings_wake_status_on">Status: ativo (aguardando “Olá Fabrício”)</string>
+    <string name="settings_wake_status_off">Status: desativado</string>
+
+    <string name="settings_section_install">Instalar no Celular</string>
+    <string name="settings_install_body">1. Exporte o APK ou abra o projeto no Android Studio.\n2. Ative “Instalar apps desconhecidos” no celular (ou conecte via cabo USB com Depuração USB).\n3. Instale o arquivo APK e conceda permissão de microfone apenas ao tocar no núcleo.</string>
+
+    <!-- Common -->
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Excluir</string>
+    <string name="action_ok">OK</string>
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_open_settings">Abrir ajustes do Android</string>
+    <string name="brand_icon_desc">Núcleo holográfico do assistente</string>
+    <string name="hud_bg_desc">Fundo futurista de comando</string>
+</resources>

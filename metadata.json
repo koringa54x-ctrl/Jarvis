@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS AI",
+  "description": "Assistente pessoal futurista F.A.B.R.I.C.I.O. com reconhecimento de voz em português brasileiro, TextToSpeech, Gemini via Firebase AI Logic e comandos locais seguros.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
