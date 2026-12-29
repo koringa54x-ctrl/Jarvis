@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -70,3 +73,21 @@ jobs:
           name: JARVIS-AI-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Prepare direct APK file
+        run: cp app/build/outputs/apk/debug/app-debug.apk JARVIS-AI.apk
+
+      - name: Publish direct APK to Latest Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          TITLE="JARVIS AI — Última versão"
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          NOTES="Toque em **JARVIS-AI.apk** abaixo para baixar e instalar direto no celular (sem precisar extrair ZIP). Build #${GITHUB_RUN_NUMBER} (${SHORT_SHA})."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" JARVIS-AI.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" JARVIS-AI.apk --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
+          fi

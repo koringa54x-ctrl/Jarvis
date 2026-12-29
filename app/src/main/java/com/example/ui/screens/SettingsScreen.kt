@@ -24,15 +24,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -50,6 +53,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +64,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.util.AppUpdateChecker
+import com.example.util.UpdateCheckResult
+import kotlinx.coroutines.launch
 import com.example.ui.components.HudGlassCard
 import com.example.ui.theme.CyanBorderSubtle
 import com.example.ui.theme.ElectricCyan
@@ -98,9 +107,12 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     val prefs = uiState.preferences
+    val scope = rememberCoroutineScope()
 
     var userNameInput by rememberSaveable(prefs.userName) { mutableStateOf(prefs.userName) }
     var assistantNameInput by rememberSaveable(prefs.assistantName) { mutableStateOf(prefs.assistantName) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
 
     val voiceSample = stringResource(R.string.settings_voice_sample, prefs.userName)
 
@@ -449,16 +461,139 @@ fun SettingsScreen(
                     )
                 }
 
-                // 5. Install instructions on phone
+                // 5. In-app update check (opens browser for safe installation)
                 SettingsSectionCard(
                     title = stringResource(R.string.settings_section_install),
                     icon = Icons.Rounded.InstallMobile
                 ) {
                     Text(
+                        text = stringResource(
+                            R.string.settings_version_label,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ElectricCyan
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
                         text = stringResource(R.string.settings_install_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MistCyan
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    when (val result = updateResult) {
+                        is UpdateCheckResult.Available -> {
+                            Text(
+                                text = result.summary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StatusOnlineGreen
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        is UpdateCheckResult.Unavailable -> {
+                            Text(
+                                text = result.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StatusThinkingAmber
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        is UpdateCheckResult.Error -> {
+                            Text(
+                                text = result.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StatusThinkingAmber
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+
+                        null -> Unit
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (!isCheckingUpdate) {
+                                    isCheckingUpdate = true
+                                    scope.launch {
+                                        updateResult = AppUpdateChecker.checkLatestRelease()
+                                        isCheckingUpdate = false
+                                    }
+                                }
+                            },
+                            enabled = !isCheckingUpdate,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = SurfaceNavy,
+                                contentColor = ElectricCyan
+                            ),
+                            border = BorderStroke(1.dp, CyanBorderSubtle),
+                            modifier = Modifier.testTag("check_update_button")
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ElectricCyan
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isCheckingUpdate) R.string.settings_checking_update
+                                    else R.string.settings_check_update
+                                )
+                            )
+                        }
+
+                        val targetUrl = when (val result = updateResult) {
+                            is UpdateCheckResult.Available -> result.downloadUrl
+                            is UpdateCheckResult.Unavailable -> result.releasePageUrl
+                            is UpdateCheckResult.Error -> result.releasePageUrl
+                            null -> AppUpdateChecker.LATEST_RELEASE_PAGE_URL
+                        }
+                        Button(
+                            onClick = {
+                                val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(viewIntent) }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricCyan,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("download_update_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (updateResult is UpdateCheckResult.Available) {
+                                        R.string.settings_download_update
+                                    } else {
+                                        R.string.settings_open_releases
+                                    }
+                                )
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
