@@ -119,26 +119,26 @@ class GeminiAssistantService {
         timeZoneId: String = TimeZoneHelper.DEFAULT_TIMEZONE_ID,
         onPartialText: (String) -> Unit
     ): AiStreamResult {
-        val primaryModel = createModel(
-            modelName = "gemini-4-hydrogen",
-            level = ThinkingLevel.LOW,
-            assistantName = assistantName,
-            userName = userName,
-            timeZoneId = timeZoneId
-        )
-        val fallbackModel = createModel(
-            modelName = "gemini-3.5-flash-lite",
-            level = ThinkingLevel.MINIMAL,
-            assistantName = assistantName,
-            userName = userName,
-            timeZoneId = timeZoneId
-        )
-
-        // Build clean alternating history excluding system notices and the current prompt itself.
-        val formattedHistory = buildConversationHistory(recentHistory)
-
         var usedFallback = false
         return try {
+            val primaryModel = createModel(
+                modelName = "gemini-4-hydrogen",
+                level = ThinkingLevel.LOW,
+                assistantName = assistantName,
+                userName = userName,
+                timeZoneId = timeZoneId
+            )
+            val fallbackModel = createModel(
+                modelName = "gemini-3.5-flash-lite",
+                level = ThinkingLevel.MINIMAL,
+                assistantName = assistantName,
+                userName = userName,
+                timeZoneId = timeZoneId
+            )
+
+            // Build clean alternating history excluding system notices and the current prompt itself.
+            val formattedHistory = buildConversationHistory(recentHistory)
+
             val fullText = try {
                 withTimeout(PRIMARY_TIMEOUT_MS) {
                     executeChatStream(primaryModel, formattedHistory, userPrompt, onPartialText)

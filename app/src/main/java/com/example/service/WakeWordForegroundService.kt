@@ -405,7 +405,11 @@ class WakeWordForegroundService : Service() {
 
     private fun normalize(text: String): String {
         return Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace(DIACRITICS_REGEX, "")
             .trim()
+    }
+
+    private companion object {
+        val DIACRITICS_REGEX = Regex("\\p{M}+")
     }
 }

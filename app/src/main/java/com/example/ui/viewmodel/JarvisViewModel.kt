@@ -390,10 +390,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Unexpected error handling user prompt", e)
+                val detail = e.localizedMessage?.take(160).orEmpty()
                 _transient.value = _transient.value.copy(
                     isThinking = false,
                     streamingReply = "",
-                    errorMessage = "Ocorreu um erro interno ao processar seu pedido. Tente novamente."
+                    errorMessage = if (detail.isNotBlank()) {
+                        "Erro interno (${e.javaClass.simpleName}): $detail"
+                    } else {
+                        "Erro interno (${e.javaClass.simpleName}). Tente novamente."
+                    }
                 )
             }
         }
