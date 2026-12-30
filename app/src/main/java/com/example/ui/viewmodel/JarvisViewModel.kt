@@ -335,8 +335,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             latestReplyBadge = "Gemini"
                         )
 
-                        val recentHistory = repository.getRecentMessages(limit = 16)
+                        val recentHistory = repository.getRecentMessages(limit = 10)
                             .dropLast(1) // exclude the prompt just inserted
+
+                        var spokenCursor = 0
+                        var lastPartialLength = 0
+                        var firstSpokenChunk = true
+                        val sentenceEndRegex = Regex("[.!?\\n]+(?:\\s|$)")
 
                         val result = aiService.streamReply(
                             userPrompt = text,
@@ -345,10 +350,29 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             userName = currentPrefs.userName,
                             timeZoneId = currentPrefs.timeZoneId,
                             onPartialText = { partial ->
+                                if (partial.length < lastPartialLength) {
+                                    // Fallback model restarted stream from scratch
+                                    spokenCursor = 0
+                                    firstSpokenChunk = true
+                                }
+                                lastPartialLength = partial.length
                                 _transient.value = _transient.value.copy(
                                     isThinking = true,
                                     streamingReply = partial
                                 )
+                                if (currentPrefs.autoSpeakEnabled && partial.length > spokenCursor) {
+                                    val unspoken = partial.substring(spokenCursor)
+                                    val match = sentenceEndRegex.findAll(unspoken).lastOrNull()
+                                    if (match != null) {
+                                        val endIdx = match.range.last + 1
+                                        val chunkToSpeak = unspoken.substring(0, endIdx).trim()
+                                        if (chunkToSpeak.length >= 6) {
+                                            ttsManager.speakChunk(chunkToSpeak, flush = firstSpokenChunk)
+                                            firstSpokenChunk = false
+                                            spokenCursor += endIdx
+                                        }
+                                    }
+                                }
                             }
                         )
 
@@ -357,22 +381,34 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                                 repository.addMessage(
                                     role = "model",
                                     text = result.fullText,
-                                    commandBadge = if (result.usedFallback) "Gemini Rápido" else "Gemini"
+                                    commandBadge = if (result.usedFallback) "Gemini Pro" else "Gemini"
                                 )
                                 _transient.value = _transient.value.copy(
                                     isThinking = false,
                                     streamingReply = "",
                                     latestReply = result.fullText,
-                                    latestReplyBadge = if (result.usedFallback) "Gemini Rápido" else "Gemini",
+                                    latestReplyBadge = if (result.usedFallback) "Gemini Pro" else "Gemini",
                                     aiErrorState = false,
                                     errorMessage = null
                                 )
                                 if (currentPrefs.autoSpeakEnabled) {
-                                    ttsManager.speak(result.fullText)
+                                    val remaining = if (spokenCursor < result.fullText.length) {
+                                        result.fullText.substring(spokenCursor).trim()
+                                    } else {
+                                        ""
+                                    }
+                                    if (remaining.isNotEmpty()) {
+                                        ttsManager.speakChunk(remaining, flush = firstSpokenChunk)
+                                    } else if (firstSpokenChunk) {
+                                        ttsManager.speak(result.fullText)
+                                    }
                                 }
                             }
 
                             is AiStreamResult.Error -> {
+                                if (!firstSpokenChunk) {
+                                    ttsManager.stop()
+                                }
                                 _transient.value = _transient.value.copy(
                                     isThinking = false,
                                     streamingReply = "",

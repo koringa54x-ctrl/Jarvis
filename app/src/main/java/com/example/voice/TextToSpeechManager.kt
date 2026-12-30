@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class VoiceOption(
     val name: String,
@@ -22,6 +23,7 @@ class TextToSpeechManager(context: Context) {
 
     private var tts: TextToSpeech? = null
     private var isInitialized = false
+    private val activeUtterances = ConcurrentHashMap.newKeySet<String>()
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -53,24 +55,42 @@ class TextToSpeechManager(context: Context) {
                 engine.language = ptBrLocale
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
+                        utteranceId?.let { activeUtterances.add(it) }
                         _isSpeaking.value = true
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _isSpeaking.value = false
+                        utteranceId?.let { activeUtterances.remove(it) }
+                        if (activeUtterances.isEmpty()) {
+                            _isSpeaking.value = false
+                        }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        _isSpeaking.value = false
+                        utteranceId?.let { activeUtterances.remove(it) }
+                        if (activeUtterances.isEmpty()) {
+                            _isSpeaking.value = false
+                        }
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        _isSpeaking.value = false
+                        utteranceId?.let { activeUtterances.remove(it) }
+                        if (activeUtterances.isEmpty()) {
+                            _isSpeaking.value = false
+                        }
                     }
 
                     override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                        _isSpeaking.value = false
+                        if (interrupted) {
+                            activeUtterances.clear()
+                            _isSpeaking.value = false
+                        } else {
+                            utteranceId?.let { activeUtterances.remove(it) }
+                            if (activeUtterances.isEmpty()) {
+                                _isSpeaking.value = false
+                            }
+                        }
                     }
                 })
                 loadPtBrVoices(engine)
@@ -162,6 +182,10 @@ class TextToSpeechManager(context: Context) {
     }
 
     fun speak(rawText: String) {
+        speakChunk(rawText, flush = true)
+    }
+
+    fun speakChunk(rawText: String, flush: Boolean) {
         val engine = tts ?: return
         if (!isInitialized) return
         val cleanText = sanitizeForSpeech(rawText)
@@ -170,13 +194,21 @@ class TextToSpeechManager(context: Context) {
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, currentVolume)
         }
+        val utteranceId = UUID.randomUUID().toString()
+        if (flush) {
+            activeUtterances.clear()
+        }
+        activeUtterances.add(utteranceId)
+        _isSpeaking.value = true
         engine.setSpeechRate(currentRate)
         engine.setPitch(currentPitch)
-        engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, params, UUID.randomUUID().toString())
+        val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        engine.speak(cleanText, queueMode, params, utteranceId)
     }
 
     fun stop() {
         try {
+            activeUtterances.clear()
             tts?.stop()
         } catch (_: Exception) {
         } finally {
@@ -186,6 +218,7 @@ class TextToSpeechManager(context: Context) {
 
     fun shutdown() {
         try {
+            activeUtterances.clear()
             tts?.stop()
             tts?.shutdown()
         } catch (_: Exception) {

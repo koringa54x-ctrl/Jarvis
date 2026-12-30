@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import android.util.Log
 import com.example.data.local.ChatMessageEntity
+import com.example.util.TimeZoneHelper
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -17,12 +18,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import com.example.util.TimeZoneHelper
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "GeminiAssistantService"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 15_000L
+private const val FALLBACK_TIMEOUT_MS = 25_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -52,6 +52,10 @@ sealed interface AiStreamResult {
 
 class GeminiAssistantService {
 
+    private var cachedKey: String? = null
+    private var cachedPrimary: GenerativeModel? = null
+    private var cachedFallback: GenerativeModel? = null
+
     private fun buildSystemInstruction(assistantName: String, userName: String, timeZoneId: String): Content {
         val nowFormatted = TimeZoneHelper.format(
             "EEEE, d 'de' MMMM 'de' yyyy, HH:mm",
@@ -62,38 +66,61 @@ class GeminiAssistantService {
         return content {
             text(
                 """
-                Você é $assistantName, um assistente virtual pessoal futurista, educado, inteligente e tecnológico, inspirado em interfaces holográficas de ficção científica.
-                Você se dirige ao usuário como "$userName" com naturalidade e respeito.
+                Você é $assistantName, um assistente de voz pessoal em português brasileiro, inspirado no estilo inteligente e ágil do Jarvis.
+                Você conversa com "$userName" de forma natural, calorosa, fluida e direta — como uma conversa falada real, sem robótica nem formalidade exagerada.
                 Data e hora local atuais ($tzLabel): $nowFormatted.
 
                 REGRAS OBRIGATÓRIAS:
-                1. Responda SEMPRE em português brasileiro (pt-BR) claro, fluido e natural.
-                2. Como suas respostas também são lidas por voz (Text-to-Speech), evite excesso de asteriscos, hashes, tabelas ou marcação markdown complexa. Prefira frases objetivas e elegantes.
-                3. Mantenha o contexto da conversa anterior.
-                4. Segurança rigorosa: você NÃO executa pagamentos, NÃO transfere dinheiro, NÃO envia mensagens automaticamente, NÃO apaga arquivos e NÃO executa comandos no terminal/shell. Se solicitado, recuse com educação e oriente o usuário a confirmar manualmente no aplicativo oficial.
-                5. Quando o usuário pedir informações atuais que dependam de busca em tempo real, responda com o que você sabe deixando claro se a informação pode ter mudado, e sugira uma pesquisa rápida na internet.
-                6. Mantenha respostas concisas (geralmente 2 a 4 frases), a menos que o usuário peça detalhes aprofundados.
+                1. Responda SEMPRE em português brasileiro (pt-BR) natural e coloquial-educado, evitando frases prontas ou engessadas.
+                2. Suas respostas são faladas em tempo real por voz (TTS): comece direto pela resposta, sem enrolação, sem listas com símbolos, sem asteriscos, hashes, emojis ou tabelas.
+                3. Para perguntas do dia a dia, responda em 1 a 2 frases curtas e claras. Só aprofunde se o usuário pedir mais detalhes.
+                4. Evite repetir o nome/título do usuário em toda frase — use apenas quando soar natural.
+                5. Mantenha o contexto da conversa anterior e responda no mesmo ritmo do usuário.
+                6. Segurança rigorosa: você NÃO executa pagamentos, NÃO transfere dinheiro, NÃO envia mensagens automaticamente, NÃO apaga arquivos e NÃO executa comandos no terminal/shell. Se solicitado, recuse com educação e oriente o usuário a confirmar manualmente no aplicativo oficial.
+                7. Para informações que mudam em tempo real, diga com honestidade o que sabe e sugira uma busca rápida na internet.
                 """.trimIndent()
             )
         }
     }
 
-    private fun createModel(
-        modelName: String,
-        level: ThinkingLevel,
+    private fun getOrCreateModels(
         assistantName: String,
         userName: String,
         timeZoneId: String
-    ): GenerativeModel {
-        return Firebase.ai.generativeModel(
-            modelName = modelName,
+    ): Pair<GenerativeModel, GenerativeModel> {
+        val dateHourBucket = TimeZoneHelper.format("yyyyMMddHH", System.currentTimeMillis(), timeZoneId)
+        val key = "$assistantName|$userName|$timeZoneId|$dateHourBucket"
+        val primary = cachedPrimary
+        val fallback = cachedFallback
+        if (cachedKey == key && primary != null && fallback != null) {
+            return primary to fallback
+        }
+
+        val instruction = buildSystemInstruction(assistantName, userName, timeZoneId)
+        // Use ultra-fast gemini-3.5-flash-lite with MINIMAL thinking as primary for snappy voice chat.
+        val newPrimary = Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
             generationConfig = generationConfig {
                 thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
+                    thinkingLevel = ThinkingLevel.MINIMAL
                 }
             },
-            systemInstruction = buildSystemInstruction(assistantName, userName, timeZoneId)
+            systemInstruction = instruction
         )
+        // Fall back to gemini-4-hydrogen with LOW thinking on transient errors or timeouts.
+        val newFallback = Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.LOW
+                }
+            },
+            systemInstruction = instruction
+        )
+        cachedKey = key
+        cachedPrimary = newPrimary
+        cachedFallback = newFallback
+        return newPrimary to newFallback
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -121,16 +148,7 @@ class GeminiAssistantService {
     ): AiStreamResult {
         var usedFallback = false
         return try {
-            val primaryModel = createModel(
-                modelName = "gemini-4-hydrogen",
-                level = ThinkingLevel.LOW,
-                assistantName = assistantName,
-                userName = userName,
-                timeZoneId = timeZoneId
-            )
-            val fallbackModel = createModel(
-                modelName = "gemini-3.5-flash-lite",
-                level = ThinkingLevel.MINIMAL,
+            val (primaryModel, fallbackModel) = getOrCreateModels(
                 assistantName = assistantName,
                 userName = userName,
                 timeZoneId = timeZoneId
