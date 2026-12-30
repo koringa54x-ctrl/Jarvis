@@ -24,6 +24,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.commands.CommandOutcome
+import com.example.domain.commands.CommandProcessor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -91,16 +93,25 @@ class WakeWordForegroundService : Service() {
     private var shouldListen = false
     private var cooldownActive = false
 
+    private val commandProcessor by lazy { CommandProcessor(applicationContext) }
+
     private val wakePhrases = listOf(
         "ola fabricio",
         "oi fabricio",
         "ei fabricio",
+        "fala fabricio",
         "ok fabricio",
+        "alo fabricio",
+        "e ai fabricio",
         "fabricio",
         "ola jarvis",
         "oi jarvis",
         "ei jarvis",
-        "ok jarvis"
+        "fala jarvis",
+        "ok jarvis",
+        "hey jarvis",
+        "e ai jarvis",
+        "jarvis"
     )
 
     private val restartRunnable = Runnable {
@@ -263,17 +274,21 @@ class WakeWordForegroundService : Service() {
                 stopSelfSafely()
                 return
             }
-            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                error == SpeechRecognizer.ERROR_AUDIO ||
+                error == SpeechRecognizer.ERROR_SERVER ||
+                error == SpeechRecognizer.ERROR_CLIENT
+            ) {
                 destroyRecognizer()
-                scheduleRestart(3_500L)
+                scheduleRestart(2_200L)
                 return
             }
             val backoff = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 1_400L
+                SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 900L
                 SpeechRecognizer.ERROR_NETWORK,
-                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 5_000L
-                else -> 3_000L
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 4_000L
+                else -> 2_500L
             }
             scheduleRestart(backoff)
         }
@@ -309,12 +324,23 @@ class WakeWordForegroundService : Service() {
     }
 
     private fun wakeAssistant(command: String) {
+        // Attempt direct local execution for app/URL/settings commands spoken right after the wake phrase
+        var directActionLaunched = false
+        if (command.length >= 3) {
+            val outcome = runCatching {
+                commandProcessor.process(command, "Senhor")
+            }.getOrNull()
+            if (outcome is CommandOutcome.InstantReply && outcome.pendingAction != null) {
+                directActionLaunched = commandProcessor.executeAction(outcome.pendingAction).isSuccess
+            }
+        }
+
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(WakeWordServiceController.EXTRA_WAKE_TRIGGERED, true)
-            if (command.length >= 3) {
+            if (command.length >= 3 && !directActionLaunched) {
                 putExtra(WakeWordServiceController.EXTRA_WAKE_COMMAND, command)
             }
         }
@@ -327,10 +353,10 @@ class WakeWordForegroundService : Service() {
         )
 
         // High-priority wake notification guarantees wake works even when Android blocks background activity launch.
-        val alertText = if (command.length >= 3) {
-            "Comando detectado: \"$command\""
-        } else {
-            "Palavra-chave detectada! Toque para falar com F.A.B.R.I.C.I.O."
+        val alertText = when {
+            directActionLaunched -> "Executando: \"$command\""
+            command.length >= 3 -> "Comando detectado: \"$command\" — toque para abrir"
+            else -> "Estou ouvindo! Toque para falar com F.A.B.R.I.C.I.O."
         }
         val wakeNotification = NotificationCompat.Builder(this, CHANNEL_ALERT_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -346,7 +372,9 @@ class WakeWordForegroundService : Service() {
         nm.notify(NOTIF_ALERT_ID, wakeNotification)
 
         // Also attempt instant foreground bring-up when permitted by Android.
-        runCatching { startActivity(launchIntent) }
+        if (!directActionLaunched) {
+            runCatching { startActivity(launchIntent) }
+        }
     }
 
     private fun buildStandbyNotification(): Notification {

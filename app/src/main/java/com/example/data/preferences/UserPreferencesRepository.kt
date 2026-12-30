@@ -23,8 +23,9 @@ data class JarvisPreferences(
     val speechPitch: Float = 0.92f,
     val speechVolume: Float = 1.0f,
     val autoSpeakEnabled: Boolean = true,
+    val handsFreeVoiceEnabled: Boolean = true,
     val selectedVoiceName: String = "",
-    val confirmActionsEnabled: Boolean = true,
+    val confirmActionsEnabled: Boolean = false,
     val micConsentAccepted: Boolean = false,
     val wakeWordPrepared: Boolean = false,
     val timeZoneId: String = "America/Sao_Paulo"
@@ -39,6 +40,7 @@ class UserPreferencesRepository(private val context: Context) {
         val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val SPEECH_VOLUME = floatPreferencesKey("speech_volume")
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak_enabled")
+        val HANDS_FREE_VOICE = booleanPreferencesKey("hands_free_voice_enabled")
         val SELECTED_VOICE = stringPreferencesKey("selected_voice_name")
         val CONFIRM_ACTIONS = booleanPreferencesKey("confirm_actions_enabled")
         val MIC_CONSENT = booleanPreferencesKey("mic_consent_accepted")
@@ -62,8 +64,9 @@ class UserPreferencesRepository(private val context: Context) {
                 speechPitch = (prefs[Keys.SPEECH_PITCH] ?: 0.92f).coerceIn(0.6f, 1.4f),
                 speechVolume = (prefs[Keys.SPEECH_VOLUME] ?: 1.0f).coerceIn(0.0f, 1.0f),
                 autoSpeakEnabled = prefs[Keys.AUTO_SPEAK] ?: true,
+                handsFreeVoiceEnabled = prefs[Keys.HANDS_FREE_VOICE] ?: true,
                 selectedVoiceName = prefs[Keys.SELECTED_VOICE] ?: "",
-                confirmActionsEnabled = prefs[Keys.CONFIRM_ACTIONS] ?: true,
+                confirmActionsEnabled = prefs[Keys.CONFIRM_ACTIONS] ?: false,
                 micConsentAccepted = prefs[Keys.MIC_CONSENT] ?: false,
                 wakeWordPrepared = prefs[Keys.WAKE_WORD_PREPARED] ?: false,
                 timeZoneId = prefs[Keys.TIME_ZONE_ID]?.takeIf { it.isNotBlank() } ?: "America/Sao_Paulo"
@@ -93,6 +96,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateAutoSpeak(enabled: Boolean) {
         context.jarvisDataStore.edit { it[Keys.AUTO_SPEAK] = enabled }
+    }
+
+    suspend fun updateHandsFreeVoice(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.HANDS_FREE_VOICE] = enabled }
     }
 
     suspend fun updateSelectedVoice(voiceName: String) {

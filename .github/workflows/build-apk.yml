@@ -82,9 +82,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="latest"
-          TITLE="JARVIS AI — Última versão"
+          TITLE="JARVIS AI v2.0 — Build #${GITHUB_RUN_NUMBER}"
           SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
-          NOTES="Toque em **JARVIS-AI.apk** abaixo para baixar e instalar direto no celular (sem precisar extrair ZIP). Build #${GITHUB_RUN_NUMBER} (${SHORT_SHA})."
+          NOTES="Toque em **JARVIS-AI.apk** abaixo para baixar e instalar direto no celular (v2.0, Build #${GITHUB_RUN_NUMBER}, commit ${SHORT_SHA})."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" JARVIS-AI.apk --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest

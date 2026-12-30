@@ -12,6 +12,12 @@ import java.text.Normalizer
 import java.util.Calendar
 import java.util.Locale
 
+data class InstalledAppInfo(
+    val packageName: String,
+    val label: String,
+    val normalizedLabel: String
+)
+
 sealed interface PendingDeviceAction {
     val title: String
     val description: String
@@ -61,16 +67,24 @@ sealed interface CommandOutcome {
         val replyText: String
     ) : CommandOutcome
 
+    data object OpenAppsPicker : CommandOutcome
+
     data object DelegateToGemini : CommandOutcome
 }
 
 class CommandProcessor(private val context: Context) {
 
-    fun process(rawInput: String, userName: String, timeZoneId: String = TimeZoneHelper.DEFAULT_TIMEZONE_ID): CommandOutcome {
+    fun process(
+        rawInput: String,
+        userName: String,
+        timeZoneId: String = TimeZoneHelper.DEFAULT_TIMEZONE_ID
+    ): CommandOutcome {
         val original = rawInput.trim()
         if (original.isEmpty()) return CommandOutcome.DelegateToGemini
 
         val normalized = normalize(original)
+            .trimEnd('.', '!', '?', ',', ';', ':')
+            .trim()
 
         // 1. Strict Safety Guardrails (NEVER execute autonomously)
         if (isBlockedSensitiveCommand(normalized)) {
@@ -86,19 +100,24 @@ class CommandProcessor(private val context: Context) {
             val timeStr = TimeZoneHelper.format("HH:mm", now, timeZoneId)
             val tzTag = TimeZoneHelper.shortLabel(timeZoneId)
             return CommandOutcome.InstantReply(
-                text = "Agora são $timeStr ($tzTag), $userName.",
+                text = "Agora são $timeStr ($tzTag).",
                 badge = "Horário"
             )
         }
         if (isDateQuery(normalized)) {
             val dateStr = TimeZoneHelper.format("EEEE, d 'de' MMMM 'de' yyyy", now, timeZoneId)
             return CommandOutcome.InstantReply(
-                text = "Hoje é $dateStr, $userName.",
+                text = "Hoje é $dateStr.",
                 badge = "Data"
             )
         }
 
-        // 3. Local Reminders creation
+        // 3. List all installed apps picker
+        if (isAppsListQuery(normalized)) {
+            return CommandOutcome.OpenAppsPicker
+        }
+
+        // 4. Local Reminders creation
         extractReminder(original, normalized, timeZoneId)?.let { (title, triggerAt) ->
             val whenText = if (triggerAt != null) {
                 val formatted = TimeZoneHelper.format("dd/MM 'às' HH:mm", triggerAt, timeZoneId)
@@ -109,20 +128,27 @@ class CommandProcessor(private val context: Context) {
             return CommandOutcome.CreateReminder(
                 title = title,
                 triggerAtMillis = triggerAt,
-                replyText = "Lembrete local criado: \"$title\"$whenText. Ele está salvo na aba Lembretes, $userName."
+                replyText = "Lembrete criado: \"$title\"$whenText."
             )
         }
 
-        // 4. Open YouTube (with optional search query)
-        if (normalized.contains("youtube")) {
+        // 5. Open YouTube (with optional search query)
+        if (normalized.contains("youtube") || normalized.contains("you tube")) {
             val query = extractAfterKeywords(
                 original,
-                listOf("pesquisar no youtube", "buscar no youtube", "procurar no youtube", "abrir youtube", "abre o youtube", "youtube")
-            )
+                listOf(
+                    "pesquisar no youtube", "pesquise no youtube",
+                    "buscar no youtube", "busque no youtube",
+                    "procurar no youtube", "procure no youtube",
+                    "abrir youtube", "abrir o youtube", "abre o youtube", "abre youtube",
+                    "abra o youtube", "abra youtube", "youtube", "you tube"
+                )
+            ).trimEnd('.', '!', '?').trim()
+
             return if (query.length >= 2 && !query.equals("youtube", ignoreCase = true)) {
                 val encoded = URLEncoder.encode(query, "UTF-8")
                 CommandOutcome.InstantReply(
-                    text = "Preparando busca no YouTube por \"$query\".",
+                    text = "Buscando \"$query\" no YouTube.",
                     badge = "YouTube",
                     pendingAction = PendingDeviceAction.OpenUrl(
                         title = "Abrir YouTube",
@@ -134,7 +160,7 @@ class CommandProcessor(private val context: Context) {
                 )
             } else {
                 CommandOutcome.InstantReply(
-                    text = "Solicitando abertura do YouTube, $userName.",
+                    text = "Abrindo o YouTube.",
                     badge = "YouTube",
                     pendingAction = PendingDeviceAction.OpenUrl(
                         title = "Abrir YouTube",
@@ -147,10 +173,10 @@ class CommandProcessor(private val context: Context) {
             }
         }
 
-        // 5. Open Browser
-        if (normalized.matches(Regex(".*\\b(abrir|abre|iniciar|acessar)\\s+(o\\s+)?(navegador|browser|chrome|internet)\\b.*"))) {
+        // 6. Open Browser
+        if (normalized.matches(Regex(".*\\b(abrir|abre|abra|iniciar|inicia|acessar|entra|entrar)\\s+(no\\s+|o\\s+)?(navegador|browser|chrome|internet)\\b.*"))) {
             return CommandOutcome.InstantReply(
-                text = "Pronto para abrir o navegador, $userName.",
+                text = "Abrindo o navegador.",
                 badge = "Navegador",
                 pendingAction = PendingDeviceAction.OpenUrl(
                     title = "Abrir Navegador",
@@ -161,10 +187,10 @@ class CommandProcessor(private val context: Context) {
             )
         }
 
-        // 6. Web Search
+        // 7. Web Search
         extractSearchQuery(original, normalized)?.let { query ->
             return CommandOutcome.InstantReply(
-                text = "Preparando pesquisa na internet por \"$query\".",
+                text = "Pesquisando \"$query\" na internet.",
                 badge = "Pesquisa",
                 pendingAction = PendingDeviceAction.WebSearch(
                     title = "Pesquisar na Internet",
@@ -175,10 +201,10 @@ class CommandProcessor(private val context: Context) {
             )
         }
 
-        // 7. Open System Settings
-        if (normalized.matches(Regex(".*\\b(abrir|abre)\\s+(as\\s+)?configuracoes(\\s+do\\s+celular|\\s+do\\s+android)?\\b.*"))) {
+        // 8. Open System Settings
+        if (normalized.matches(Regex(".*\\b(abrir|abre|abra|entrar\\s+nas|entra\\s+nas)\\s+(as\\s+)?(configuracoes|ajustes|config)(\\s+do\\s+celular|\\s+do\\s+android)?\\b.*"))) {
             return CommandOutcome.InstantReply(
-                text = "Abrindo as configurações do Android, $userName.",
+                text = "Abrindo as configurações do celular.",
                 badge = "Configurações",
                 pendingAction = PendingDeviceAction.OpenSettingsScreen(
                     title = "Configurações do Android",
@@ -189,25 +215,65 @@ class CommandProcessor(private val context: Context) {
             )
         }
 
-        // 8. Open installed app by name (explicit package visibility via <queries>)
-        extractAppToOpen(original, normalized)?.let { requestedAppName ->
+        // 9. Open ANY installed app by name or nickname (uses <queries> MAIN/LAUNCHER visibility)
+        extractAppToOpen(normalized)?.let { requestedAppName ->
             val match = findInstalledApp(requestedAppName)
             if (match != null) {
                 return CommandOutcome.InstantReply(
-                    text = "Encontrei o aplicativo ${match.second}. Aguardando confirmação para abrir.",
+                    text = "Abrindo ${match.label}.",
                     badge = "Aplicativo",
                     pendingAction = PendingDeviceAction.LaunchApp(
-                        title = "Abrir ${match.second}",
-                        description = "Autoriza iniciar o aplicativo ${match.second} instalado neste dispositivo?",
+                        title = "Abrir ${match.label}",
+                        description = "Deseja abrir o aplicativo ${match.label} agora?",
                         commandBadge = "Aplicativo",
-                        packageName = match.first,
-                        appLabel = match.second
+                        packageName = match.packageName,
+                        appLabel = match.label
                     )
+                )
+            } else {
+                return CommandOutcome.InstantReply(
+                    text = "Não encontrei \"$requestedAppName\" entre os apps instalados. Toque no botão Apps abaixo para escolher qualquer aplicativo do celular.",
+                    badge = "Aplicativo"
                 )
             }
         }
 
         return CommandOutcome.DelegateToGemini
+    }
+
+    fun listInstalledApps(): List<InstalledAppInfo> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val pm = context.packageManager
+        val resolveInfos = try {
+            pm.queryIntentActivities(intent, 0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val seenPackages = mutableSetOf<String>()
+        return resolveInfos.mapNotNull { info ->
+            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (pkg == context.packageName || !seenPackages.add(pkg)) return@mapNotNull null
+            val label = try {
+                info.loadLabel(pm).toString().trim()
+            } catch (_: Exception) {
+                pkg
+            }.ifBlank { pkg }
+            InstalledAppInfo(
+                packageName = pkg,
+                label = label,
+                normalizedLabel = normalize(label)
+            )
+        }.sortedBy { it.normalizedLabel }
+    }
+
+    fun launchAppByPackage(packageName: String): Result<Unit> {
+        return runCatching {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                ?: error("Este aplicativo não possui tela inicial acessível.")
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+        }
     }
 
     fun executeAction(action: PendingDeviceAction): Result<Unit> {
@@ -240,10 +306,7 @@ class CommandProcessor(private val context: Context) {
                 }
 
                 is PendingDeviceAction.LaunchApp -> {
-                    val launchIntent = context.packageManager.getLaunchIntentForPackage(action.packageName)
-                        ?: error("Aplicativo indisponível para abertura direta.")
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(launchIntent)
+                    launchAppByPackage(action.packageName).getOrThrow()
                 }
 
                 is PendingDeviceAction.OpenSettingsScreen -> {
@@ -287,28 +350,44 @@ class CommandProcessor(private val context: Context) {
         }
     }
 
-    private fun findInstalledApp(requestedName: String): Pair<String, String>? {
-        val target = normalize(requestedName)
-        if (target.length < 3) return null
+    private fun findInstalledApp(requestedName: String): InstalledAppInfo? {
+        val rawTarget = normalize(requestedName)
+            .trimEnd('.', '!', '?', ',', ';')
+            .trim()
+        if (rawTarget.length < 2) return null
 
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val pm = context.packageManager
-        val resolveInfos = try {
-            pm.queryIntentActivities(intent, 0)
-        } catch (_: Exception) {
-            emptyList()
+        val aliasResolved = APP_ALIASES[rawTarget] ?: rawTarget
+        val candidates = listInstalledApps()
+        if (candidates.isEmpty()) return null
+
+        // 1. Exact label match (against alias or raw target)
+        candidates.firstOrNull { it.normalizedLabel == aliasResolved || it.normalizedLabel == rawTarget }
+            ?.let { return it }
+
+        // 2. Starts with target / alias
+        candidates.firstOrNull {
+            it.normalizedLabel.startsWith(aliasResolved) || it.normalizedLabel.startsWith(rawTarget)
+        }?.let { return it }
+
+        // 3. Word-level match inside app label
+        candidates.firstOrNull { app ->
+            val words = app.normalizedLabel.split(WORD_SPLIT_REGEX)
+            aliasResolved in words || rawTarget in words
+        }?.let { return it }
+
+        // 4. Substring match on label or package name (length >= 3)
+        if (aliasResolved.length >= 3) {
+            candidates.firstOrNull { app ->
+                app.normalizedLabel.contains(aliasResolved) ||
+                    app.normalizedLabel.contains(rawTarget) ||
+                    app.packageName.lowercase(Locale.ROOT).contains(aliasResolved.replace(" ", ""))
+            }?.let { return it }
         }
 
-        val candidates = resolveInfos.mapNotNull { info ->
-            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
-            if (pkg == context.packageName) return@mapNotNull null
-            val label = info.loadLabel(pm).toString()
-            Triple(pkg, label, normalize(label))
-        }
-
-        return candidates.firstOrNull { it.third == target }?.let { it.first to it.second }
-            ?: candidates.firstOrNull { it.third.contains(target) || target.contains(it.third) && it.third.length >= 4 }
-                ?.let { it.first to it.second }
+        // 5. Reverse match when user included extra words (e.g. "whatsapp business")
+        return candidates
+            .filter { it.normalizedLabel.length >= 4 && (rawTarget.contains(it.normalizedLabel) || aliasResolved.contains(it.normalizedLabel)) }
+            .maxByOrNull { it.normalizedLabel.length }
     }
 
     private fun isBlockedSensitiveCommand(normalized: String): Boolean {
@@ -326,7 +405,7 @@ class CommandProcessor(private val context: Context) {
             normalized.contains("qual o horario") ||
             normalized.contains("qual e o horario") ||
             normalized.contains("me diga as horas") ||
-            normalized.matches(Regex("^hora(s|rio)?\\??$"))
+            normalized.matches(Regex("^hora(s|rio)?$"))
     }
 
     private fun isDateQuery(normalized: String): Boolean {
@@ -334,6 +413,17 @@ class CommandProcessor(private val context: Context) {
             normalized.contains("qual a data") ||
             normalized.contains("qual e a data") ||
             normalized.contains("data de hoje")
+    }
+
+    private fun isAppsListQuery(normalized: String): Boolean {
+        return normalized.contains("listar apps") ||
+            normalized.contains("listar aplicativos") ||
+            normalized.contains("mostrar apps") ||
+            normalized.contains("mostrar aplicativos") ||
+            normalized.contains("todos os apps") ||
+            normalized.contains("meus apps") ||
+            normalized.contains("meus aplicativos") ||
+            normalized.contains("lista de apps")
     }
 
     private fun extractReminder(original: String, normalized: String, timeZoneId: String): Pair<String, Long?>? {
@@ -410,12 +500,19 @@ class CommandProcessor(private val context: Context) {
         return query.takeIf { it.length >= 2 }
     }
 
-    private fun extractAppToOpen(original: String, normalized: String): String? {
-        val match = Regex("^(?:abrir|abre|iniciar|execute)\\s+(?:o\\s+app\\s+|o\\s+aplicativo\\s+|o\\s+|a\\s+)?(.+)$")
-            .find(normalized) ?: return null
+    private fun extractAppToOpen(normalized: String): String? {
+        val cleaned = normalized
+            .replace(Regex("^(?:por favor\\s+|pode\\s+|quero\\s+|consegue\\s+|me\\s+ajuda\\s+a\\s+|vai\\s+|por\\s+gentileza\\s+)+"), "")
+            .replace(Regex("\\s+(?:por favor|pra mim|agora|ai|aqui)$"), "")
+            .trim()
+
+        val match = OPEN_APP_REGEX.find(cleaned) ?: return null
         val raw = match.groupValues[1].trim()
-        val ignored = setOf("youtube", "navegador", "browser", "chrome", "internet", "configuracoes")
-        if (raw in ignored || raw.length < 3) return null
+        val ignored = setOf(
+            "youtube", "navegador", "browser", "chrome", "internet",
+            "configuracoes", "ajustes", "app", "aplicativo", "isso", "ele", "ela"
+        )
+        if (raw in ignored || raw.length < 2) return null
         return raw
     }
 
@@ -443,5 +540,42 @@ class CommandProcessor(private val context: Context) {
 
     private companion object {
         val DIACRITICS_REGEX = Regex("\\p{M}+")
+        val WORD_SPLIT_REGEX = Regex("[\\s._-]+")
+        val OPEN_APP_REGEX = Regex(
+            "^(?:abrir|abre|abra|iniciar|inicia|inicie|executar|execute|entra(?:r)?\\s+n[oa]|ir\\s+para|chama(?:r)?|liga(?:r)?|acessar|acesse)\\s+(?:o\\s+app\\s+(?:do\\s+|da\\s+)?|o\\s+aplicativo\\s+(?:do\\s+|da\\s+)?|app\\s+|aplicativo\\s+|os\\s+|as\\s+|um\\s+|uma\\s+|o\\s+|a\\s+|no\\s+|na\\s+)?(.+)$"
+        )
+        val APP_ALIASES = mapOf(
+            "zap" to "whatsapp",
+            "zapp" to "whatsapp",
+            "wpp" to "whatsapp",
+            "whats" to "whatsapp",
+            "whatsapp business" to "whatsapp",
+            "insta" to "instagram",
+            "face" to "facebook",
+            "fb" to "facebook",
+            "tt" to "tiktok",
+            "tik tok" to "tiktok",
+            "tele" to "telegram",
+            "spot" to "spotify",
+            "email" to "gmail",
+            "e-mail" to "gmail",
+            "mapa" to "maps",
+            "google mapa" to "maps",
+            "google mapas" to "maps",
+            "galeria" to "fotos",
+            "album" to "fotos",
+            "calc" to "calculadora",
+            "alarme" to "relogio",
+            "loja" to "play store",
+            "playstore" to "play store",
+            "google play" to "play store",
+            "discador" to "telefone",
+            "ligacao" to "telefone",
+            "sms" to "mensagens",
+            "bloco de notas" to "notas",
+            "gerenciador de arquivos" to "arquivos",
+            "meus arquivos" to "arquivos",
+            "camera" to "camera"
+        )
     }
 }

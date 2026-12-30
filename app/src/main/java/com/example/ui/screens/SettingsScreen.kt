@@ -95,6 +95,7 @@ fun SettingsScreen(
     onSpeechPitchChange: (Float) -> Unit,
     onSpeechVolumeChange: (Float) -> Unit,
     onAutoSpeakChange: (Boolean) -> Unit,
+    onHandsFreeVoiceChange: (Boolean) -> Unit,
     onVoiceSelected: (String) -> Unit,
     onApplyMalePreset: () -> Unit,
     onConfirmActionsChange: (Boolean) -> Unit,
@@ -234,6 +235,16 @@ fun SettingsScreen(
                         checked = prefs.autoSpeakEnabled,
                         onCheckedChange = onAutoSpeakChange,
                         tag = "auto_speak_switch"
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_hands_free),
+                        subtitle = stringResource(R.string.settings_hands_free_desc),
+                        checked = prefs.handsFreeVoiceEnabled,
+                        onCheckedChange = onHandsFreeVoiceChange,
+                        tag = "hands_free_voice_switch"
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -459,6 +470,24 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isWakeServiceRunning) StatusOnlineGreen else SlateDim
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            val batteryIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(batteryIntent) }
+                        },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = SurfaceNavy,
+                            contentColor = ElectricCyan
+                        ),
+                        border = BorderStroke(1.dp, CyanBorderSubtle),
+                        modifier = Modifier.testTag("wake_battery_settings_button")
+                    ) {
+                        Text(stringResource(R.string.settings_wake_battery_button))
+                    }
                 }
 
                 // 5. In-app update check (opens browser for safe installation)

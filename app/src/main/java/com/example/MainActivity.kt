@@ -59,6 +59,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.firebase.configureAppCheck
 import com.example.service.WakeWordServiceController
 import com.example.ui.components.HudBackground
+import com.example.ui.components.InstalledAppsSheet
 import com.example.ui.screens.CoreHomeScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.RemindersScreen
@@ -156,7 +157,14 @@ private fun JarvisAppRoot(
         )
     }
 
-    // Handle wake trigger arriving from "Olá Fabrício" Foreground Service
+    // Auto-resume background sentinel if user previously turned it ON and mic is granted
+    LaunchedEffect(uiState.preferences.wakeWordPrepared, hasMicPermission) {
+        if (uiState.preferences.wakeWordPrepared && hasMicPermission && !isWakeRunning) {
+            WakeWordServiceController.start(context)
+        }
+    }
+
+    // Handle wake trigger arriving from "Olá Fabrício" / "Jarvis" Foreground Service
     LaunchedEffect(wakeTrigger) {
         val trigger = wakeTrigger ?: return@LaunchedEffect
         navController.navigate(JarvisRoutes.CORE) {
@@ -168,8 +176,7 @@ private fun JarvisAppRoot(
         if (!cmd.isNullOrBlank()) {
             viewModel.handleUserPrompt(cmd, fromVoice = true)
         } else {
-            val greet = "Sim, ${uiState.preferences.userName}. Estou ouvindo."
-            viewModel.speakText(greet)
+            viewModel.startHandsFreeGreetingAndListen("Estou ouvindo!")
         }
         onWakeTriggerConsumed()
     }
@@ -366,6 +373,7 @@ private fun JarvisAppRoot(
                                 restoreState = true
                             }
                         },
+                        onOpenAppsPicker = { viewModel.openAppsPicker() },
                         onRetryLast = { viewModel.retryLastPrompt() },
                         onDismissError = { viewModel.dismissError() }
                     )
@@ -405,6 +413,7 @@ private fun JarvisAppRoot(
                         onSpeechPitchChange = { viewModel.updateSpeechPitch(it) },
                         onSpeechVolumeChange = { viewModel.updateSpeechVolume(it) },
                         onAutoSpeakChange = { viewModel.updateAutoSpeak(it) },
+                        onHandsFreeVoiceChange = { viewModel.updateHandsFreeVoice(it) },
                         onVoiceSelected = { viewModel.updateSelectedVoice(it) },
                         onApplyMalePreset = { viewModel.applyDeepMalePreset() },
                         onConfirmActionsChange = { viewModel.updateConfirmActions(it) },
@@ -415,6 +424,15 @@ private fun JarvisAppRoot(
                 }
             }
         }
+    }
+
+    // Searchable installed apps picker (opens ANY launchable app on the device)
+    if (uiState.showAppsSheet) {
+        InstalledAppsSheet(
+            apps = uiState.installedApps,
+            onAppSelected = { app -> viewModel.launchInstalledApp(app) },
+            onDismiss = { viewModel.dismissAppsPicker() }
+        )
     }
 
     // Explicit microphone consent dialog shown before first permission request

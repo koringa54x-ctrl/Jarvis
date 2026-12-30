@@ -120,10 +120,18 @@
     <string name="settings_mic_status_granted">Microfone: autorizado</string>
     <string name="settings_mic_status_denied">Microfone: não autorizado</string>
 
+    <string name="chip_apps">Todos os apps</string>
+    <string name="apps_sheet_title">Apps do celular (%1$d)</string>
+    <string name="apps_sheet_search_hint">Buscar qualquer aplicativo...</string>
+    <string name="apps_sheet_empty">Nenhum aplicativo encontrado.</string>
+
+    <string name="settings_hands_free">Conversa mãos-livres (continuar ouvindo)</string>
+    <string name="settings_hands_free_desc">Reabre o microfone automaticamente após cada resposta falada</string>
     <string name="settings_section_automation">Modo Sentinela (“Olá Fabrício”)</string>
-    <string name="settings_wake_word_title">Escutar “Olá Fabrício” em segundo plano</string>
-    <string name="settings_wake_word_desc">Mantém um serviço visível com notificação permanente ouvindo “Olá Fabrício” ou “Oi Jarvis”. Quando detectado, avisa na hora e executa o comando falado logo após o nome. Nota: em Androids modernos, um app comum precisa dessa notificação ativa (ou integração como Assistente Padrão / SDK offline Porcupine ou Vosk) para acordar com baixo consumo.</string>
-    <string name="settings_wake_status_on">Status: ativo (aguardando “Olá Fabrício”)</string>
+    <string name="settings_wake_word_title">Escutar “Olá Fabrício” ou “Jarvis” em 2º plano</string>
+    <string name="settings_wake_word_desc">Mantém uma notificação visível ouvindo seu chamado. Em celulares Xiaomi/MIUI, toque abaixo em “Liberar bateria / 2º plano” e selecione Sem restrições + Início automático para o Android não fechar a escuta.</string>
+    <string name="settings_wake_battery_button">Liberar bateria / 2º plano</string>
+    <string name="settings_wake_status_on">Status: ativo (aguardando “Olá Fabrício” ou “Jarvis”)</string>
     <string name="settings_wake_status_off">Status: desativado</string>
 
     <string name="settings_section_install">Atualizações do App</string>

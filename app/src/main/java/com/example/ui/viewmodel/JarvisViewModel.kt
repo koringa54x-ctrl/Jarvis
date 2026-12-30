@@ -20,19 +20,23 @@ import com.example.domain.automation.StubWakeWordEngine
 import com.example.domain.automation.WakeWordEngine
 import com.example.domain.commands.CommandOutcome
 import com.example.domain.commands.CommandProcessor
+import com.example.domain.commands.InstalledAppInfo
 import com.example.domain.commands.PendingDeviceAction
 import com.example.util.NetworkMonitor
 import com.example.voice.SpeechRecognizerManager
 import com.example.voice.TextToSpeechManager
 import com.example.voice.VoiceOption
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "JarvisViewModel"
 
@@ -68,6 +72,8 @@ data class JarvisUiState(
     val messages: List<ChatMessageEntity> = emptyList(),
     val reminders: List<ReminderEntity> = emptyList(),
     val availableVoices: List<VoiceOption> = emptyList(),
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val showAppsSheet: Boolean = false,
     val ttsReady: Boolean = false,
     val speechAvailable: Boolean = true
 )
@@ -82,7 +88,8 @@ private data class TransientState(
     val isSoftVoiceNotice: Boolean = false,
     val pendingAction: PendingDeviceAction? = null,
     val lastUserPrompt: String? = null,
-    val aiErrorState: Boolean = false
+    val aiErrorState: Boolean = false,
+    val showAppsSheet: Boolean = false
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
@@ -101,9 +108,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val speechManager = SpeechRecognizerManager(
         context = application,
         onFinalResult = { spokenText ->
+            consecutiveSilentTurns = 0
             handleUserPrompt(spokenText, fromVoice = true)
         },
         onError = { errorText, isSoft ->
+            if (isSoft) {
+                consecutiveSilentTurns++
+            }
+            pendingAutoListenAfterSpeech = false
             _transient.value = _transient.value.copy(
                 errorMessage = errorText,
                 isSoftVoiceNotice = isSoft
@@ -112,7 +124,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     private val _transient = MutableStateFlow(TransientState())
+    private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private var activeAiJob: Job? = null
+    private var pendingAutoListenAfterSpeech = false
+    private var wasSpeaking = false
+    private var consecutiveSilentTurns = 0
 
     private val voiceAndNetworkFlow = combine(
         speechManager.state,
@@ -129,8 +145,20 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         prefsRepo.preferencesFlow,
         repository.messages,
         repository.reminders,
-        voiceAndNetworkFlow
-    ) { tr, prefs, msgs, rems, vn ->
+        voiceAndNetworkFlow,
+        _installedApps
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val tr = values[0] as TransientState
+        val prefs = values[1] as JarvisPreferences
+        @Suppress("UNCHECKED_CAST")
+        val msgs = values[2] as List<ChatMessageEntity>
+        @Suppress("UNCHECKED_CAST")
+        val rems = values[3] as List<ReminderEntity>
+        val vn = values[4] as VoiceNetworkSnapshot
+        @Suppress("UNCHECKED_CAST")
+        val apps = values[5] as List<InstalledAppInfo>
+
         val latestModelMsg = msgs.lastOrNull { it.role == "model" }
         val resolvedLatestReply = tr.latestReply.ifBlank { latestModelMsg?.text.orEmpty() }
         val resolvedBadge = if (tr.latestReply.isNotBlank()) tr.latestReplyBadge else latestModelMsg?.commandBadge
@@ -174,6 +202,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             messages = msgs,
             reminders = rems,
             availableVoices = vn.voices,
+            installedApps = apps,
+            showAppsSheet = tr.showAppsSheet,
             ttsReady = vn.ttsReady,
             speechAvailable = vn.speech.isAvailable
         )
@@ -194,9 +224,32 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+        viewModelScope.launch {
+            // Observe TTS completion to reopen mic automatically during hands-free voice turns
+            ttsManager.isSpeaking.collect { speaking ->
+                if (wasSpeaking && !speaking && pendingAutoListenAfterSpeech) {
+                    pendingAutoListenAfterSpeech = false
+                    if (!_transient.value.isThinking &&
+                        _transient.value.micEnabled &&
+                        consecutiveSilentTurns < 2
+                    ) {
+                        delay(450L)
+                        if (!ttsManager.isSpeaking.value &&
+                            !_transient.value.isThinking &&
+                            _transient.value.micEnabled
+                        ) {
+                            speechManager.startListening()
+                        }
+                    }
+                }
+                wasSpeaking = speaking
+            }
+        }
+        refreshInstalledApps()
     }
 
     fun startListening() {
+        pendingAutoListenAfterSpeech = false
         ttsManager.stop()
         _transient.value = _transient.value.copy(
             micEnabled = true,
@@ -206,13 +259,30 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         speechManager.startListening()
     }
 
+    fun startHandsFreeGreetingAndListen(greeting: String) {
+        consecutiveSilentTurns = 0
+        _transient.value = _transient.value.copy(
+            micEnabled = true,
+            errorMessage = null,
+            isSoftVoiceNotice = false
+        )
+        if (uiState.value.ttsReady) {
+            pendingAutoListenAfterSpeech = true
+            ttsManager.speak(greeting)
+        } else {
+            speechManager.startListening()
+        }
+    }
+
     fun stopListening() {
+        pendingAutoListenAfterSpeech = false
         speechManager.stopListening()
     }
 
     fun toggleMicEnabled() {
         val nextEnabled = !_transient.value.micEnabled
         if (!nextEnabled) {
+            pendingAutoListenAfterSpeech = false
             speechManager.cancelListening()
         }
         _transient.value = _transient.value.copy(
@@ -223,11 +293,50 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopSpeaking() {
+        pendingAutoListenAfterSpeech = false
         ttsManager.stop()
     }
 
     fun speakText(text: String) {
         ttsManager.speak(text)
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                commandProcessor.listInstalledApps()
+            }
+            _installedApps.value = apps
+        }
+    }
+
+    fun openAppsPicker() {
+        refreshInstalledApps()
+        _transient.value = _transient.value.copy(showAppsSheet = true)
+    }
+
+    fun dismissAppsPicker() {
+        _transient.value = _transient.value.copy(showAppsSheet = false)
+    }
+
+    fun launchInstalledApp(app: InstalledAppInfo) {
+        _transient.value = _transient.value.copy(showAppsSheet = false)
+        val result = commandProcessor.launchAppByPackage(app.packageName)
+        result.onSuccess {
+            val msg = "Abrindo ${app.label}."
+            _transient.value = _transient.value.copy(
+                latestReply = msg,
+                latestReplyBadge = "Aplicativo",
+                errorMessage = null
+            )
+            if (uiState.value.preferences.autoSpeakEnabled) {
+                ttsManager.speak(msg)
+            }
+        }.onFailure { err ->
+            _transient.value = _transient.value.copy(
+                errorMessage = "Não foi possível abrir ${app.label}: ${err.localizedMessage ?: "tente novamente."}"
+            )
+        }
     }
 
     fun dismissError() {
@@ -312,6 +421,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
 
+                    is CommandOutcome.OpenAppsPicker -> {
+                        val reply = "Abrindo a lista com todos os aplicativos do seu celular."
+                        repository.addMessage(
+                            role = "model",
+                            text = reply,
+                            commandBadge = "Apps"
+                        )
+                        _transient.value = _transient.value.copy(
+                            isThinking = false,
+                            streamingReply = "",
+                            latestReply = reply,
+                            latestReplyBadge = "Apps"
+                        )
+                        openAppsPicker()
+                        if (currentPrefs.autoSpeakEnabled) {
+                            ttsManager.speak(reply)
+                        }
+                    }
+
                     CommandOutcome.DelegateToGemini -> {
                         if (!uiState.value.isNetworkOnline) {
                             val offlineMsg = "Estou sem conexão com a internet para consultar o Gemini agora. Comandos locais como horário, data, lembretes e abertura de apps continuam disponíveis."
@@ -392,6 +520,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                                     errorMessage = null
                                 )
                                 if (currentPrefs.autoSpeakEnabled) {
+                                    pendingAutoListenAfterSpeech = fromVoice && currentPrefs.handsFreeVoiceEnabled
                                     val remaining = if (spokenCursor < result.fullText.length) {
                                         result.fullText.substring(spokenCursor).trim()
                                     } else {
@@ -532,6 +661,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateAutoSpeak(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateAutoSpeak(enabled) }
+    }
+
+    fun updateHandsFreeVoice(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateHandsFreeVoice(enabled) }
     }
 
     fun updateSelectedVoice(voiceName: String) {

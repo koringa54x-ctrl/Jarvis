@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
@@ -105,6 +106,7 @@ fun CoreHomeScreen(
     onSendMessage: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenAppsPicker: () -> Unit,
     onRetryLast: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
@@ -176,10 +178,20 @@ fun CoreHomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    GeminiConnectionChip(
-                        state = uiState.geminiState,
-                        modifier = Modifier.testTag("gemini_status_chip")
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GeminiConnectionChip(
+                            state = uiState.geminiState,
+                            modifier = Modifier.testTag("gemini_status_chip")
+                        )
+                        Text(
+                            text = "v${com.example.BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SlateDim
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,6 +491,12 @@ fun CoreHomeScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    QuickCommandChip(
+                        label = stringResource(R.string.chip_apps),
+                        icon = Icons.Rounded.Apps,
+                        onClick = onOpenAppsPicker,
+                        tag = "chip_apps"
+                    )
                     QuickCommandChip(
                         label = stringResource(R.string.chip_time),
                         icon = Icons.Rounded.Schedule,
